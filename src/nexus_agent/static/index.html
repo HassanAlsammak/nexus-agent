@@ -51,11 +51,20 @@
       font-weight: 600;
       cursor: pointer;
     }
+    button:disabled { opacity: 0.55; cursor: wait; }
     button.secondary {
       background: #1e293b;
       border-color: #334155;
     }
-    button:hover { opacity: 0.92; }
+    button.chip {
+      background: #0b1222;
+      border-color: #1e293b;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 10px;
+      color: var(--accent);
+    }
+    button:hover:not(:disabled) { opacity: 0.92; }
     .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
     @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
     .run-box {
@@ -88,6 +97,13 @@
       color: #cbd5e1;
     }
     .status-note { font-size: 12px; color: var(--muted); }
+    .live-banner {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--accent);
+      min-height: 18px;
+    }
+    .live-banner.err { color: var(--err); }
   </style>
 </head>
 <body>
@@ -96,8 +112,8 @@
     <div class="sub">Goal-Driven Plan-Execute-Verify Agent with Persistent SQLite Memory &amp; Multi-Agent Team Mode</div>
 
     <div class="card">
-      <div class="row">
-        <input id="goalInput" class="goal" type="text" placeholder="Enter an autonomous engineering goal..." />
+      <form id="goalForm" class="row">
+        <input id="goalInput" class="goal" type="text" placeholder="Enter an autonomous engineering goal and press Enter..." />
         <select id="modeSelect">
           <option value="solo">Solo Agent</option>
           <option value="team">Team Mode (Planner + Coder + Reviewer)</option>
@@ -109,13 +125,20 @@
           <option value="openai">OpenAI-Compatible</option>
           <option value="ollama">Ollama Local</option>
         </select>
-        <button id="runBtn" type="button">Run Goal</button>
+        <button id="runBtn" type="submit">Run Goal</button>
+      </form>
+      <div class="row">
+        <span class="status-note">Quick try:</span>
+        <button class="chip" type="button" data-mode="solo" data-goal="Run all unit tests using run_tests and report how many passed.">Run unit tests</button>
+        <button class="chip" type="button" data-mode="solo" data-goal="Create a file named demo_hello.py that prints Hello from Gemini and run it with run_python.">Create &amp; run script</button>
+        <button class="chip" type="button" data-mode="team" data-goal="Audit this repository structure and verify all tests pass.">Team Mode Audit</button>
       </div>
       <div class="row">
         <input id="apiKeyInput" class="key-input" type="password" placeholder="Optional Gemini / OpenAI API Key (stored locally in gitignored .env)" />
         <button id="saveKeyBtn" class="secondary" type="button">Save Key Locally (.env)</button>
         <span id="configStatus" class="status-note">Checking API key status...</span>
       </div>
+      <div id="liveBanner" class="live-banner"></div>
     </div>
 
     <div class="grid">
@@ -137,6 +160,12 @@
       s.className = "badge " + (cls || "");
       s.textContent = text;
       return s;
+    }
+
+    function setBanner(text, isError) {
+      const el = document.getElementById("liveBanner");
+      el.textContent = text || "";
+      el.className = isError ? "live-banner err" : "live-banner";
     }
 
     async function refreshState() {
@@ -193,6 +222,44 @@
       }
     }
 
+    async function executeGoal() {
+      const goalInput = document.getElementById("goalInput");
+      const runBtn = document.getElementById("runBtn");
+      const goal = goalInput.value.trim();
+      if (!goal) {
+        setBanner("Please enter a goal first.", true);
+        return;
+      }
+      const provider = document.getElementById("providerSelect").value;
+      const mode = document.getElementById("modeSelect").value;
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
+      const endpoint = mode === "team" ? "/api/team-run" : "/api/run";
+
+      runBtn.disabled = true;
+      runBtn.textContent = "Running...";
+      setBanner(`Running (${mode}, provider=${provider})... please wait.`, false);
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ goal, provider, api_key: apiKey || undefined })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setBanner(`Error: ${data.error || res.statusText}`, true);
+        } else {
+          goalInput.value = "";
+          setBanner(`Finished (${data.status}) via ${data.provider}.`, data.status !== "completed");
+        }
+        await refreshState();
+      } catch (err) {
+        setBanner(`Request failed: ${err}`, true);
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = "Run Goal";
+      }
+    }
+
     document.getElementById("saveKeyBtn").addEventListener("click", async () => {
       const key = document.getElementById("apiKeyInput").value.trim();
       if (!key) return;
@@ -205,25 +272,22 @@
       });
       if (res.ok) {
         document.getElementById("apiKeyInput").value = "";
+        setBanner("API key saved locally to .env.", false);
       }
       await refreshState();
     });
 
-    document.getElementById("runBtn").addEventListener("click", async () => {
-      const goal = document.getElementById("goalInput").value.trim();
-      if (!goal) return;
-      const provider = document.getElementById("providerSelect").value;
-      const mode = document.getElementById("modeSelect").value;
-      const apiKey = document.getElementById("apiKeyInput").value.trim();
-      const endpoint = mode === "team" ? "/api/team-run" : "/api/run";
-      await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal, provider, api_key: apiKey || undefined })
-      });
-      document.getElementById("goalInput").value = "";
-      await refreshState();
+    document.getElementById("goalForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await executeGoal();
     });
+
+    for (const chip of document.querySelectorAll("button.chip")) {
+      chip.addEventListener("click", () => {
+        document.getElementById("goalInput").value = chip.dataset.goal || "";
+        document.getElementById("modeSelect").value = chip.dataset.mode || "solo";
+      });
+    }
 
     refreshState();
   </script>
