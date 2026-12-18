@@ -27,6 +27,10 @@ class TestServerAndCli(unittest.TestCase):
                 cli_main(["run", "Check sample workspace", "--root", str(root), "--db", str(db), "--provider", "offline"]),
                 0,
             )
+            self.assertEqual(
+                cli_main(["team", "Team audit sample", "--root", str(root), "--db", str(db), "--provider", "offline"]),
+                0,
+            )
             self.assertEqual(cli_main(["memory", "workspace", "--db", str(db)]), 0)
 
             httpd = create_studio_server(root, db, host="127.0.0.1", port=0)
@@ -54,6 +58,17 @@ class TestServerAndCli(unittest.TestCase):
                 with opener.open(run_req) as resp:
                     run_data = json.loads(resp.read().decode("utf-8"))
                     self.assertEqual(run_data["status"], "completed")
+
+                team_req = urllib.request.Request(
+                    f"{base}/api/team-run",
+                    data=json.dumps({"goal": "Verify studio team mode", "provider": "offline"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(team_req) as resp:
+                    team_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(team_data["status"], "completed")
+                    self.assertIn("APPROVED", team_data["reviewer_verdict"])
 
                 with opener.open(f"{base}/api/state") as resp:
                     state = json.loads(resp.read().decode("utf-8"))

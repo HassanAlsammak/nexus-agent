@@ -10,6 +10,7 @@ from typing import Any
 
 from .engine import NexusAgent
 from .llm import select_provider
+from .team import TeamCoordinator
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -93,6 +94,31 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "status": res.status,
                         "final_answer": res.final_answer,
                         "steps_executed": res.steps_executed,
+                    },
+                )
+                return
+
+            if self.path == "/api/team-run":
+                goal = str(body.get("goal", "")).strip()
+                if not goal:
+                    raise ValueError("Field 'goal' is required.")
+                provider_name = str(body.get("provider", "auto"))
+                team = TeamCoordinator(
+                    workspace_root=self.workspace_root,
+                    memory_db=self.memory_db,
+                    provider_name=provider_name,
+                )
+                res = team.run_goal(goal)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "run_id": res.run_id,
+                        "goal": res.goal,
+                        "provider": res.provider,
+                        "status": res.status,
+                        "revisions": res.revisions,
+                        "reviewer_verdict": res.reviewer_verdict,
+                        "final_answer": res.final_answer,
                     },
                 )
                 return

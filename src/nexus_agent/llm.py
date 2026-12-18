@@ -57,6 +57,9 @@ class OfflinePlannerLLM(BaseLLM):
 
     provider_name = "offline"
 
+    def __init__(self, role: str = "solo") -> None:
+        self.role = role
+
     def step(
         self,
         messages: list[dict[str, Any]],
@@ -65,6 +68,51 @@ class OfflinePlannerLLM(BaseLLM):
     ) -> AgentAction:
         tool_turns = [m for m in messages if m.get("role") == "tool"]
         goal_text = str(messages[0].get("content", "")) if messages else ""
+
+        if self.role == "planner":
+            if len(tool_turns) == 0:
+                return AgentAction(tool_name="recall_memory", tool_args={"query": goal_text, "limit": 3})
+            if len(tool_turns) == 1:
+                return AgentAction(tool_name="list_files", tool_args={"path": "."})
+            return AgentAction(
+                content=(
+                    f"Execution Plan for '{goal_text[:80]}':\n"
+                    f"1. Inspect workspace structure ({tool_turns[1].get('content', '[]')}).\n"
+                    "2. Run bounded runtime/test verification checks.\n"
+                    "3. Hand off to Reviewer for final audit."
+                )
+            )
+
+        if self.role == "coder":
+            if len(tool_turns) == 0:
+                return AgentAction(tool_name="list_files", tool_args={"path": "."})
+            if len(tool_turns) == 1:
+                return AgentAction(
+                    tool_name="run_python",
+                    tool_args={"code": "import sys; print(f'coder-check python={sys.version.split()[0]}')"},
+                )
+            return AgentAction(
+                content=(
+                    f"Coder completed checks for task. Files: {tool_turns[0].get('content', '[]')}. "
+                    f"Runtime: {tool_turns[1].get('content', '')}."
+                )
+            )
+
+        if self.role == "reviewer":
+            if len(tool_turns) == 0:
+                return AgentAction(tool_name="list_files", tool_args={"path": "."})
+            if len(tool_turns) == 1:
+                return AgentAction(
+                    tool_name="save_memory",
+                    tool_args={
+                        "topic": f"team-review:{goal_text[:45]}",
+                        "content": f"Planner+Coder+Reviewer verified workspace: {tool_turns[0].get('content', '[]')}",
+                        "importance": 3,
+                    },
+                )
+            return AgentAction(
+                content="APPROVED: Workspace checks and verification passed review criteria."
+            )
 
         if len(tool_turns) == 0:
             return AgentAction(

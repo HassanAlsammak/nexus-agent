@@ -1,26 +1,32 @@
 # nexus-agent
 
-**Goal-driven AI agent runtime with persistent SQLite memory, Plan-Execute-Reflect-Verify execution, sandboxed workspace tools, multi-provider LLM support, and an interactive Web Studio.**
+**Goal-driven AI agent runtime with persistent SQLite memory, Plan-Execute-Reflect-Verify execution, multi-agent Team Mode (Planner + Coder + Reviewer), sandboxed tools, and an interactive Web Studio.**
 
 ---
 
 ## Key Capabilities
 
-- **Plan-Execute-Reflect-Verify Loop (`NexusAgent`)**: Recalls relevant past knowledge before planning, executes bounded workspace & Python tools, logs reflection steps when a tool fails so the model can self-correct, and verifies completion.
-- **Persistent SQLite Memory (`MemoryStore`)**: Stores every run, execution step, and searchable long-term memory across sessions.
-- **Sandboxed Tool Execution (`SandboxToolbox`)**: Path-confined `list_files`, `read_file`, `write_file`, bounded `run_python` subprocesses, and `recall_memory` / `save_memory`.
-- **Multi-Provider Engine**: Connects natively to **Google Gemini (`GEMINI_API_KEY`)**, **OpenAI-compatible APIs (`OPENAI_API_KEY`)**, **Ollama** (local models), plus an **Offline Planner** for deterministic demos and CI tests.
-- **Web Studio & Docker Ready**: Launch the browser UI at `http://127.0.0.1:8787` or deploy via `Dockerfile`.
+- **Solo & Team Mode (`NexusAgent` / `TeamCoordinator`)**: Run a single Plan → Execute → Reflect → Verify loop, or coordinate **Planner → Coder → Reviewer** agents with automatic revision cycles on reviewer feedback.
+- **Persistent SQLite Memory (`MemoryStore`)**: Stores runs, execution steps, and searchable long-term memory across sessions.
+- **Sandboxed Toolset (`SandboxToolbox`)**:
+  - Workspace tools: `list_files`, `read_file`, `write_file`, `search_code` (strictly confined to `workspace_root`)
+  - Verification & VCS: `run_python`, `run_tests` (`unittest` discovery), `git_inspect` (`status`, `diff`, `log`)
+  - Web & Memory: SSRF-protected `fetch_url` (blocks private/loopback IPs), `recall_memory`, `save_memory`
+- **Multi-Provider Engine**: Works with **Google Gemini (`GEMINI_API_KEY`)**, **OpenAI-compatible APIs (`OPENAI_API_KEY`)**, **Ollama**, and an **Offline Planner** for deterministic demos and CI.
+- **Web Studio & Docker Ready**: Launch the browser UI at `http://127.0.0.1:8787` (supports both Solo and Team Mode) or deploy via `Dockerfile`.
 
 ---
 
 ## Quick Start
 
-### 1. Run a goal from CLI
+### 1. Run Solo or Team Mode from CLI
 
 ```bash
-# Uses GEMINI_API_KEY or OPENAI_API_KEY automatically if set, otherwise runs offline planner
+# Solo Plan-Execute-Verify run
 PYTHONPATH=src python -m nexus_agent run "Inspect this repository and verify Python runtime"
+
+# Multi-agent Planner -> Coder -> Reviewer run
+PYTHONPATH=src python -m nexus_agent team "Audit repository structure and tests"
 ```
 
 ### 2. Launch the Web Studio
@@ -29,7 +35,7 @@ PYTHONPATH=src python -m nexus_agent run "Inspect this repository and verify Pyt
 PYTHONPATH=src python -m nexus_agent serve --port 8787
 ```
 
-Open `http://127.0.0.1:8787` to submit goals, watch step phases (`PLAN`, `EXECUTE`, `REFLECT`, `VERIFY`), and inspect persistent memory.
+Open `http://127.0.0.1:8787` to run Solo or Team Mode goals, inspect step phases (`PLAN`, `EXECUTE`, `REFLECT`, `VERIFY`), and browse persistent memory.
 
 ---
 

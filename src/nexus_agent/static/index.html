@@ -91,6 +91,10 @@
     <div class="card">
       <div class="row">
         <input id="goalInput" class="goal" type="text" placeholder="Enter an autonomous engineering goal..." />
+        <select id="modeSelect">
+          <option value="solo">Solo Agent</option>
+          <option value="team">Team Mode (Planner + Coder + Reviewer)</option>
+        </select>
         <select id="providerSelect">
           <option value="auto">Auto (API key or Offline)</option>
           <option value="offline">Offline Planner</option>
@@ -175,7 +179,9 @@
       const goal = document.getElementById("goalInput").value.trim();
       if (!goal) return;
       const provider = document.getElementById("providerSelect").value;
-      await fetch("/api/run", {
+      const mode = document.getElementById("modeSelect").value;
+      const endpoint = mode === "team" ? "/api/team-run" : "/api/run";
+      await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal, provider })

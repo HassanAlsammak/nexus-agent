@@ -12,7 +12,8 @@ from .llm import (
 )
 from .memory import MemoryStore
 from .server import create_studio_server
-from .tools import SandboxToolbox, ToolDefinition
+from .team import TeamCoordinator, TeamRunResult
+from .tools import SandboxToolbox, ToolDefinition, validate_public_http_url
 
 __all__ = [
     "AgentAction",
@@ -25,7 +26,10 @@ __all__ = [
     "OllamaLLM",
     "OpenAICompatibleLLM",
     "SandboxToolbox",
+    "TeamCoordinator",
+    "TeamRunResult",
     "ToolDefinition",
     "create_studio_server",
     "select_provider",
+    "validate_public_http_url",
 ]
