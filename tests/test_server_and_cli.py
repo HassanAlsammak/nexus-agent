@@ -1,0 +1,68 @@
+"""Integration tests for nexus-agent Web Studio HTTP API and CLI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from nexus_agent.cli import main as cli_main
+from nexus_agent.server import create_studio_server
+
+
+class TestServerAndCli(unittest.TestCase):
+    def test_studio_http_endpoints_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "sample.txt").write_text("ok", encoding="utf-8")
+            db = root / "studio.db"
+
+            self.assertEqual(
+                cli_main(["run", "Check sample workspace", "--root", str(root), "--db", str(db), "--provider", "offline"]),
+                0,
+            )
+            self.assertEqual(cli_main(["memory", "workspace", "--db", str(db)]), 0)
+
+            httpd = create_studio_server(root, db, host="127.0.0.1", port=0)
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+
+            try:
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                base = f"http://127.0.0.1:{port}"
+
+                with opener.open(f"{base}/") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn("nexus-agent Studio", resp.read().decode("utf-8"))
+
+                with opener.open(f"{base}/api/health") as resp:
+                    self.assertEqual(json.loads(resp.read().decode("utf-8"))["status"], "ok")
+
+                run_req = urllib.request.Request(
+                    f"{base}/api/run",
+                    data=json.dumps({"goal": "Verify studio goal", "provider": "offline"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(run_req) as resp:
+                    run_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(run_data["status"], "completed")
+
+                with opener.open(f"{base}/api/state") as resp:
+                    state = json.loads(resp.read().decode("utf-8"))
+                    self.assertGreaterEqual(len(state["runs"]), 2)
+                    self.assertGreaterEqual(len(state["memories"]), 1)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

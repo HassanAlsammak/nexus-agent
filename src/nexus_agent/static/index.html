@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>nexus-agent Studio</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f172a;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 26px; }
+    .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; }
+    input, select, button {
+      background: #020617;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    input.goal { flex: 1; min-width: 260px; }
+    button {
+      background: #0284c7;
+      border-color: #0284c7;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .run-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #0b1222;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .badge.ok { background: rgba(52, 211, 153, 0.14); color: var(--ok); }
+    .badge.err { background: rgba(248, 113, 113, 0.14); color: var(--err); }
+    .step { font-size: 13px; margin: 6px 0; padding-left: 10px; border-left: 2px solid #334155; }
+    pre {
+      white-space: pre-wrap;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>nexus-agent Studio</h1>
+    <div class="sub">Goal-Driven Plan-Execute-Verify Agent with Persistent SQLite Memory</div>
+
+    <div class="card">
+      <div class="row">
+        <input id="goalInput" class="goal" type="text" placeholder="Enter an autonomous engineering goal..." />
+        <select id="providerSelect">
+          <option value="auto">Auto (API key or Offline)</option>
+          <option value="offline">Offline Planner</option>
+          <option value="gemini">Gemini</option>
+          <option value="openai">OpenAI-Compatible</option>
+          <option value="ollama">Ollama Local</option>
+        </select>
+        <button id="runBtn" type="button">Run Goal</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Recent Goal Runs &amp; Verification Steps</h2>
+        <div id="runsContainer"></div>
+      </div>
+      <div class="card">
+        <h2>Persistent Long-Term Memory</h2>
+        <div id="memoriesContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function clearEl(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+    function makeBadge(text, cls) {
+      const s = document.createElement("span");
+      s.className = "badge " + (cls || "");
+      s.textContent = text;
+      return s;
+    }
+
+    async function refreshState() {
+      const res = await fetch("/api/state");
+      const data = await res.json();
+
+      const runsEl = document.getElementById("runsContainer");
+      clearEl(runsEl);
+      for (const run of data.runs) {
+        const box = document.createElement("div");
+        box.className = "run-box";
+
+        const head = document.createElement("div");
+        head.appendChild(makeBadge(run.status, run.status === "completed" ? "ok" : "err"));
+        head.appendChild(makeBadge(run.provider));
+        const title = document.createElement("strong");
+        title.textContent = run.goal;
+        head.appendChild(title);
+        box.appendChild(head);
+
+        for (const st of run.steps) {
+          const sEl = document.createElement("div");
+          sEl.className = "step";
+          sEl.textContent = `[${st.phase.toUpperCase()}] ${st.title} — ${st.observation}`;
+          box.appendChild(sEl);
+        }
+
+        const out = document.createElement("pre");
+        out.textContent = run.final_answer;
+        box.appendChild(out);
+        runsEl.appendChild(box);
+      }
+
+      const memEl = document.getElementById("memoriesContainer");
+      clearEl(memEl);
+      for (const mem of data.memories) {
+        const box = document.createElement("div");
+        box.className = "run-box";
+        const head = document.createElement("strong");
+        head.textContent = mem.topic;
+        const body = document.createElement("div");
+        body.style.fontSize = "13px";
+        body.style.marginTop = "6px";
+        body.textContent = mem.content;
+        box.appendChild(head);
+        box.appendChild(body);
+        memEl.appendChild(box);
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const goal = document.getElementById("goalInput").value.trim();
+      if (!goal) return;
+      const provider = document.getElementById("providerSelect").value;
+      await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal, provider })
+      });
+      document.getElementById("goalInput").value = "";
+      await refreshState();
+    });
+
+    refreshState();
+  </script>
+</body>
+</html>

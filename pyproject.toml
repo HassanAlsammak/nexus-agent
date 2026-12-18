@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-agent"
+version = "0.1.0"
+description = "Goal-driven AI agent runtime with persistent SQLite memory, Plan-Execute-Verify loop, sandboxed tools, and Web Studio."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+  { name = "HassanAlsammak" }
+]
+keywords = ["ai-agents", "autonomous-agent", "memory", "planner", "gemini", "openai", "ollama"]
+
+[project.scripts]
+nexus-agent = "nexus_agent.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+nexus_agent = ["static/*"]
