@@ -78,6 +78,14 @@ class TestToolsAndTeam(unittest.TestCase):
             self.assertFalse(ok_fetch)
             self.assertIn("PermissionError", out_fetch)
 
+            (root / ".env").write_text("GEMINI_API_KEY=secret\n", encoding="utf-8")
+            ok_read_env, out_read_env = toolbox.execute("read_file", {"path": ".env"})
+            self.assertFalse(ok_read_env)
+            self.assertIn("PermissionError", out_read_env)
+            ok_list, out_list = toolbox.execute("list_files", {})
+            self.assertTrue(ok_list)
+            self.assertNotIn(".env", json.loads(out_list))
+
     def test_team_coordinator_offline_and_revision_loop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

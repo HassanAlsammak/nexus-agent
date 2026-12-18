@@ -104,6 +104,8 @@ class SandboxToolbox:
         candidate = (self.root / rel_path).resolve()
         if not candidate.is_relative_to(self.root):
             raise PermissionError(f"Path '{rel_path}' escapes sandbox root '{self.root}'.")
+        if candidate.name == ".env" or candidate.name.startswith(".env."):
+            raise PermissionError(f"Access to sensitive environment file '{candidate.name}' is blocked.")
         return candidate
 
     def definitions(self) -> list[ToolDefinition]:
@@ -252,7 +254,11 @@ class SandboxToolbox:
         items = [
             p.relative_to(self.root).as_posix()
             for p in sorted(target.rglob("*"))
-            if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts
+            if p.is_file()
+            and ".git" not in p.parts
+            and "__pycache__" not in p.parts
+            and p.name != ".env"
+            and not p.name.startswith(".env.")
         ][:150]
         return json.dumps(items, ensure_ascii=False)
 
@@ -278,7 +284,7 @@ class SandboxToolbox:
         matches: list[dict[str, Any]] = []
         files = [target] if target.is_file() else sorted(p for p in target.rglob("*") if p.is_file())
         for fp in files:
-            if ".git" in fp.parts or "__pycache__" in fp.parts:
+            if ".git" in fp.parts or "__pycache__" in fp.parts or fp.name == ".env" or fp.name.startswith(".env."):
                 continue
             text = fp.read_text(encoding="utf-8", errors="ignore")
             for line_no, line in enumerate(text.splitlines(), start=1):
