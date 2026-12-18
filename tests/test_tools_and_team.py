@@ -14,7 +14,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from nexus_agent.llm import AgentAction, BaseLLM
 from nexus_agent.memory import MemoryStore
 from nexus_agent.team import TeamCoordinator
-from nexus_agent.tools import SandboxToolbox, ToolDefinition, validate_public_http_url
+from nexus_agent.tools import (
+    SandboxToolbox,
+    ToolDefinition,
+    parse_duckduckgo_html,
+    validate_public_http_url,
+)
 
 
 class ScriptedRoleLLM(BaseLLM):
@@ -85,6 +90,24 @@ class TestToolsAndTeam(unittest.TestCase):
             ok_list, out_list = toolbox.execute("list_files", {})
             self.assertTrue(ok_list)
             self.assertNotIn(".env", json.loads(out_list))
+
+            ok_dev, out_dev = toolbox.execute("run_dev_command", {"command": "python -c \"print('dev-ok')\""})
+            self.assertTrue(ok_dev)
+            self.assertIn("dev-ok", out_dev)
+
+            ok_blocked_bin, _ = toolbox.execute("run_dev_command", {"command": "powershell -Command whoami"})
+            self.assertFalse(ok_blocked_bin)
+
+            ok_blocked_git, _ = toolbox.execute("run_dev_command", {"command": "git push origin main"})
+            self.assertFalse(ok_blocked_git)
+
+            sample_ddg = (
+                '<a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fdocs.python.org%2F3%2F">Python Docs</a>'
+                '<a class="result__snippet">Official Python documentation.</a>'
+            )
+            parsed_hits = parse_duckduckgo_html(sample_ddg, limit=5)
+            self.assertEqual(len(parsed_hits), 1)
+            self.assertEqual(parsed_hits[0]["url"], "https://docs.python.org/3/")
 
     def test_team_coordinator_offline_and_revision_loop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

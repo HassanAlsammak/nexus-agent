@@ -89,6 +89,23 @@ class TestServerAndCli(unittest.TestCase):
                 with opener.open(f"{base}/api/state") as resp:
                     raw_state = resp.read().decode("utf-8")
                     self.assertNotIn("demo-key-value-not-real", raw_state)
+
+                ws_req = urllib.request.Request(
+                    f"{base}/api/run",
+                    data=json.dumps({"goal": "Create app file", "provider": "offline", "workspace": "subapp"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(ws_req) as resp:
+                    ws_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(ws_data["status"], "completed")
+
+                # Verify /api/files and /api/download for default workspace
+                with opener.open(f"{base}/api/files") as resp:
+                    files_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertIn("sample.txt", files_data["files"])
+                with opener.open(f"{base}/api/download?path=sample.txt") as resp:
+                    self.assertEqual(resp.read().decode("utf-8"), "ok")
             finally:
                 httpd.shutdown()
                 httpd.server_close()

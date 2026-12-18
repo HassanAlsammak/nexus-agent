@@ -1,4 +1,4 @@
-"""Sandboxed workspace, code search, git inspection, test runner, web fetch, and memory tools."""
+"""Sandboxed workspace, code search, dev command runner, web search/fetch, and memory tools."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from html.parser import HTMLParser
 import ipaddress
 import json
 from pathlib import Path
+import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -15,6 +17,9 @@ import urllib.parse
 import urllib.request
 
 from .memory import MemoryStore
+
+ALLOWED_DEV_BINARIES = frozenset({"python", "python3", "py", "node", "npm", "git", "pytest"})
+BLOCKED_GIT_SUBCOMMANDS = frozenset({"push", "remote", "credential", "config"})
 
 
 class _TextExtractor(HTMLParser):
@@ -41,6 +46,36 @@ class _TextExtractor(HTMLParser):
 
     def text(self) -> str:
         return "\n".join(self._chunks)
+
+
+def parse_duckduckgo_html(html_text: str, limit: int = 5) -> list[dict[str, str]]:
+    """Extract search result titles, URLs, and snippets from DuckDuckGo HTML markup."""
+    results: list[dict[str, str]] = []
+    link_re = re.compile(
+        r'<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',
+        re.IGNORECASE | re.DOTALL,
+    )
+    snip_re = re.compile(
+        r'<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</div>',
+        re.IGNORECASE | re.DOTALL,
+    )
+    links = link_re.findall(html_text)
+    snippets = snip_re.findall(html_text)
+
+    for idx, (raw_href, raw_title) in enumerate(links[: max(1, limit)]):
+        href = raw_href
+        if "uddg=" in href:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+            if qs.get("uddg"):
+                href = qs["uddg"][0]
+        title = re.sub(r"<[^>]+>", "", raw_title).strip()
+        snippet_raw = ""
+        if idx < len(snippets):
+            snippet_raw = snippets[idx][0] or snippets[idx][1]
+        snippet = re.sub(r"<[^>]+>", "", snippet_raw).strip()
+        if title and href:
+            results.append({"title": title, "url": href, "snippet": snippet})
+    return results
 
 
 def validate_public_http_url(url: str) -> str:
@@ -86,14 +121,14 @@ class ToolDefinition:
 
 
 class SandboxToolbox:
-    """Provides path-confined workspace tools, test/git runners, safe web fetch, and memory tools."""
+    """Provides path-confined workspace tools, dev/test runners, web search/fetch, and memory tools."""
 
     def __init__(
         self,
         workspace_root: str | Path,
         memory: MemoryStore,
         *,
-        python_timeout_s: float = 10.0,
+        python_timeout_s: float = 15.0,
     ) -> None:
         self.root = Path(workspace_root).resolve()
         self.memory = memory
@@ -193,6 +228,19 @@ class SandboxToolbox:
                 handler=self._run_tests,
             ),
             ToolDefinition(
+                name="run_dev_command",
+                description=(
+                    "Run an allowlisted developer CLI command (python, node, npm, git, pytest) "
+                    "safely inside the workspace without shell=True."
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {"command": {"type": "string"}},
+                    "required": ["command"],
+                },
+                handler=self._run_dev_command,
+            ),
+            ToolDefinition(
                 name="git_inspect",
                 description="Inspect repository status, recent commits, or diff in read-only mode.",
                 parameters={
@@ -206,6 +254,19 @@ class SandboxToolbox:
                     },
                 },
                 handler=self._git_inspect,
+            ),
+            ToolDefinition(
+                name="web_search",
+                description="Search the public web for documentation, APIs, or current information.",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string"},
+                        "limit": {"type": "integer", "default": 5},
+                    },
+                    "required": ["query"],
+                },
+                handler=self._web_search,
             ),
             ToolDefinition(
                 name="fetch_url",
@@ -337,6 +398,37 @@ class SandboxToolbox:
             raise RuntimeError(f"Tests failed (exit {proc.returncode}):\n{output}")
         return output or "Tests passed."
 
+    def _run_dev_command(self, args: dict[str, Any]) -> str:
+        raw = str(args["command"]).strip()
+        if not raw:
+            raise ValueError("Command must not be empty.")
+        tokens = shlex.split(raw)
+        binary = Path(tokens[0]).stem.lower()
+        if binary not in ALLOWED_DEV_BINARIES:
+            raise PermissionError(
+                f"Binary '{tokens[0]}' is not allowed. Allowed: {sorted(ALLOWED_DEV_BINARIES)}"
+            )
+        if binary == "git" and len(tokens) > 1 and tokens[1].lower() in BLOCKED_GIT_SUBCOMMANDS:
+            raise PermissionError(f"Git subcommand '{tokens[1]}' is blocked by sandbox policy.")
+
+        if binary in ("python", "python3", "py"):
+            tokens[0] = sys.executable
+
+        proc = subprocess.run(
+            tokens,
+            cwd=str(self.root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20.0,
+            check=False,
+        )
+        output = (proc.stdout + "\n" + proc.stderr).strip()[:6000]
+        if proc.returncode != 0:
+            raise RuntimeError(f"Command failed (exit {proc.returncode}):\n{output}")
+        return output or "(command succeeded with no output)"
+
     def _git_inspect(self, args: dict[str, Any]) -> str:
         mode = str(args.get("mode", "status"))
         cmd_map = {
@@ -360,6 +452,21 @@ class SandboxToolbox:
         if proc.returncode != 0:
             raise RuntimeError(f"git {mode} failed: {output}")
         return output[:6000] or f"(git {mode}: clean / empty)"
+
+    def _web_search(self, args: dict[str, Any]) -> str:
+        query = str(args["query"]).strip()
+        if not query:
+            raise ValueError("Search query must not be empty.")
+        limit = max(1, min(10, int(args.get("limit", 5))))
+        url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote_plus(query)
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "nexus-agent/0.1 (+https://github.com/HassanAlsammak/nexus-agent)"},
+        )
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
+            html_body = resp.read(250_000).decode("utf-8", errors="replace")
+        hits = parse_duckduckgo_html(html_body, limit=limit)
+        return json.dumps(hits, ensure_ascii=False, indent=2)
 
     def _fetch_url(self, args: dict[str, Any]) -> str:
         url = validate_public_http_url(str(args["url"]))

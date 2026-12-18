@@ -23,7 +23,7 @@
       color: var(--text);
       font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     }
-    .wrap { max-width: 1100px; margin: 0 auto; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
     h1 { margin: 0 0 6px; font-size: 26px; }
     .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
     .card {
@@ -44,6 +44,7 @@
       font-size: 14px;
     }
     input.goal { flex: 1; min-width: 260px; }
+    input.ws-input { min-width: 210px; }
     input.key-input { flex: 1; min-width: 240px; }
     button {
       background: #0284c7;
@@ -65,8 +66,8 @@
       color: var(--accent);
     }
     button:hover:not(:disabled) { opacity: 0.92; }
-    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
-    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     .run-box {
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -104,12 +105,28 @@
       min-height: 18px;
     }
     .live-banner.err { color: var(--err); }
+    .file-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .file-row a {
+      color: var(--accent);
+      text-decoration: none;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 12px;
+    }
+    .file-row a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>nexus-agent Studio</h1>
-    <div class="sub">Goal-Driven Plan-Execute-Verify Agent with Persistent SQLite Memory &amp; Multi-Agent Team Mode</div>
+    <div class="sub">Goal-Driven Plan-Execute-Verify Agent · Web Search · Dev Commands · Multi-Workspace · SQLite Memory</div>
 
     <div class="card">
       <form id="goalForm" class="row">
@@ -128,10 +145,13 @@
         <button id="runBtn" type="submit">Run Goal</button>
       </form>
       <div class="row">
+        <span class="status-note">Workspace folder:</span>
+        <input id="workspaceInput" class="ws-input" type="text" value="nexus-agent" placeholder="e.g. my-new-project" />
+        <button id="refreshFilesBtn" class="secondary" type="button">Refresh Files</button>
         <span class="status-note">Quick try:</span>
-        <button class="chip" type="button" data-mode="solo" data-goal="Run all unit tests using run_tests and report how many passed.">Run unit tests</button>
-        <button class="chip" type="button" data-mode="solo" data-goal="Create a file named demo_hello.py that prints Hello from Gemini and run it with run_python.">Create &amp; run script</button>
-        <button class="chip" type="button" data-mode="team" data-goal="Audit this repository structure and verify all tests pass.">Team Mode Audit</button>
+        <button class="chip" type="button" data-mode="solo" data-ws="nexus-agent" data-goal="Run all unit tests using run_tests and report how many passed.">Run unit tests</button>
+        <button class="chip" type="button" data-mode="team" data-ws="smart-todo-app" data-goal="Build a clean Python CLI + unit tests for a JSON task manager in todo.py and test_todo.py, run tests with run_dev_command python -m unittest, and verify everything passes.">Build standalone app</button>
+        <button class="chip" type="button" data-mode="solo" data-ws="nexus-agent" data-goal="Use web_search to look up Python 3.12 release highlights and save a 3-bullet summary into persistent memory.">Web search + memory</button>
       </div>
       <div class="row">
         <input id="apiKeyInput" class="key-input" type="password" placeholder="Optional Gemini / OpenAI API Key (stored locally in gitignored .env)" />
@@ -146,9 +166,16 @@
         <h2>Recent Goal Runs &amp; Verification Steps</h2>
         <div id="runsContainer"></div>
       </div>
-      <div class="card">
-        <h2>Persistent Long-Term Memory</h2>
-        <div id="memoriesContainer"></div>
+      <div>
+        <div class="card">
+          <h2>Workspace Files &amp; Downloads</h2>
+          <div id="workspacePathNote" class="status-note" style="margin-bottom:8px;"></div>
+          <div id="filesContainer"></div>
+        </div>
+        <div class="card">
+          <h2>Persistent Long-Term Memory</h2>
+          <div id="memoriesContainer"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -169,14 +196,39 @@
     }
 
     async function refreshState() {
-      const res = await fetch("/api/state");
+      const ws = document.getElementById("workspaceInput").value.trim();
+      const qs = ws ? ("?workspace=" + encodeURIComponent(ws)) : "";
+      const res = await fetch("/api/state" + qs);
       const data = await res.json();
 
       const cfg = data.config || {};
-      const statusEl = document.getElementById("configStatus");
-      statusEl.textContent =
+      document.getElementById("configStatus").textContent =
         `Gemini: ${cfg.gemini_configured ? "Configured" : "Not set"} | ` +
         `OpenAI: ${cfg.openai_configured ? "Configured" : "Not set"}`;
+
+      document.getElementById("workspacePathNote").textContent = data.workspace || "";
+      const filesEl = document.getElementById("filesContainer");
+      clearEl(filesEl);
+      const files = data.files || [];
+      if (files.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "status-note";
+        empty.textContent = "(No files yet in this workspace — run a goal to generate files)";
+        filesEl.appendChild(empty);
+      } else {
+        for (const f of files) {
+          const row = document.createElement("div");
+          row.className = "file-row";
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = f;
+          const dl = document.createElement("a");
+          dl.href = `/api/download?workspace=${encodeURIComponent(ws)}&path=${encodeURIComponent(f)}`;
+          dl.textContent = "Download";
+          row.appendChild(nameSpan);
+          row.appendChild(dl);
+          filesEl.appendChild(row);
+        }
+      }
 
       const runsEl = document.getElementById("runsContainer");
       clearEl(runsEl);
@@ -232,17 +284,18 @@
       }
       const provider = document.getElementById("providerSelect").value;
       const mode = document.getElementById("modeSelect").value;
+      const workspace = document.getElementById("workspaceInput").value.trim();
       const apiKey = document.getElementById("apiKeyInput").value.trim();
       const endpoint = mode === "team" ? "/api/team-run" : "/api/run";
 
       runBtn.disabled = true;
       runBtn.textContent = "Running...";
-      setBanner(`Running (${mode}, provider=${provider})... please wait.`, false);
+      setBanner(`Running (${mode}, provider=${provider}, workspace=${workspace || "default"})... please wait.`, false);
       try {
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ goal, provider, api_key: apiKey || undefined })
+          body: JSON.stringify({ goal, provider, workspace: workspace || undefined, api_key: apiKey || undefined })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -277,15 +330,20 @@
       await refreshState();
     });
 
+    document.getElementById("refreshFilesBtn").addEventListener("click", refreshState);
     document.getElementById("goalForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       await executeGoal();
     });
 
     for (const chip of document.querySelectorAll("button.chip")) {
-      chip.addEventListener("click", () => {
+      chip.addEventListener("click", async () => {
         document.getElementById("goalInput").value = chip.dataset.goal || "";
         document.getElementById("modeSelect").value = chip.dataset.mode || "solo";
+        if (chip.dataset.ws) {
+          document.getElementById("workspaceInput").value = chip.dataset.ws;
+        }
+        await refreshState();
       });
     }
 
