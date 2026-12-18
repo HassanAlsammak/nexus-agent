@@ -364,7 +364,7 @@ class SandboxToolbox:
     def _run_python(self, args: dict[str, Any]) -> str:
         code = str(args["code"])
         proc = subprocess.run(
-            [sys.executable, "-I", "-c", code],
+            [sys.executable, "-c", code],
             cwd=str(self.root),
             capture_output=True,
             text=True,

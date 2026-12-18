@@ -39,7 +39,7 @@ class NexusAgent:
         memory_db: str | Path = "nexus_memory.db",
         *,
         provider: BaseLLM | None = None,
-        max_steps: int = 10,
+        max_steps: int = 20,
     ) -> None:
         self.workspace_root = Path(workspace_root).resolve()
         self.memory = MemoryStore(memory_db)
