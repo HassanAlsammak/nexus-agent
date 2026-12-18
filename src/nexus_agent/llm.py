@@ -156,9 +156,9 @@ class GeminiLLM(BaseLLM):
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: str | None = None, model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
         self.api_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
-        self.model = model
+        self.model = model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     def step(
         self,
@@ -217,6 +217,8 @@ class GeminiLLM(BaseLLM):
         parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
         texts: list[str] = []
         for part in parts:
+            if part.get("thought"):
+                continue
             if "functionCall" in part:
                 fc = part["functionCall"]
                 return AgentAction(
