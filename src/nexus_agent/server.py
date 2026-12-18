@@ -155,7 +155,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
-        if parsed.path == "/api/download":
+        if parsed.path in ("/api/download", "/api/preview"):
             try:
                 ws_name = (query.get("workspace") or [None])[0]
                 rel_path = (query.get("path") or [""])[0]
@@ -170,12 +170,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if not target.is_file():
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "File not found."})
                     return
-                self._send_bytes(
-                    HTTPStatus.OK,
-                    "application/octet-stream",
-                    target.read_bytes(),
-                    filename=target.name,
-                )
+                if parsed.path == "/api/preview":
+                    ext = target.suffix.lower()
+                    ctype = "text/html; charset=utf-8" if ext in (".html", ".htm") else "text/plain; charset=utf-8"
+                    self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
+                else:
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "application/octet-stream",
+                        target.read_bytes(),
+                        filename=target.name,
+                    )
             except ValueError as exc:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return

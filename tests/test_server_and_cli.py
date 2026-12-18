@@ -106,6 +106,8 @@ class TestServerAndCli(unittest.TestCase):
                     self.assertIn("sample.txt", files_data["files"])
                 with opener.open(f"{base}/api/download?path=sample.txt") as resp:
                     self.assertEqual(resp.read().decode("utf-8"), "ok")
+                with opener.open(f"{base}/api/preview?path=sample.txt") as resp:
+                    self.assertEqual(resp.read().decode("utf-8"), "ok")
             finally:
                 httpd.shutdown()
                 httpd.server_close()

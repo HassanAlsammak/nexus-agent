@@ -221,11 +221,21 @@
           row.className = "file-row";
           const nameSpan = document.createElement("span");
           nameSpan.textContent = f;
+          const actions = document.createElement("span");
+          if (f.toLowerCase().endsWith(".html") || f.toLowerCase().endsWith(".htm")) {
+            const pv = document.createElement("a");
+            pv.href = `/api/preview?workspace=${encodeURIComponent(ws)}&path=${encodeURIComponent(f)}`;
+            pv.target = "_blank";
+            pv.textContent = "Preview";
+            pv.style.marginRight = "10px";
+            actions.appendChild(pv);
+          }
           const dl = document.createElement("a");
           dl.href = `/api/download?workspace=${encodeURIComponent(ws)}&path=${encodeURIComponent(f)}`;
           dl.textContent = "Download";
+          actions.appendChild(dl);
           row.appendChild(nameSpan);
-          row.appendChild(dl);
+          row.appendChild(actions);
           filesEl.appendChild(row);
         }
       }
