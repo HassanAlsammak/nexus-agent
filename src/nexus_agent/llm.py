@@ -6,6 +6,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json
 import os
+import re
+import time
 from typing import Any
 import urllib.error
 import urllib.request
@@ -38,19 +40,35 @@ class BaseLLM(ABC):
         """Generate the next tool call or final answer."""
 
 
-def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str], timeout: float = 60.0) -> dict[str, Any]:
-    req = urllib.request.Request(
-        url=url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code} from {url}: {detail}") from exc
+def _extract_retry_delay_s(error_body: str, attempt: int) -> float:
+    """Parse API-suggested retry delay or fall back to bounded exponential backoff."""
+    match = re.search(r"retry(?:Delay| in)\D+([0-9]+(?:\.[0-9]+)?)\s*s", error_body, re.IGNORECASE)
+    if match:
+        return min(30.0, max(1.0, float(match.group(1)) + 0.5))
+    return min(20.0, 3.0 * (2**attempt))
+
+
+def _post_json(
+    url: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout: float = 60.0,
+    max_retries: int = 3,
+) -> dict[str, Any]:
+    """Send a JSON POST request with automatic retry on HTTP 429 / 503 transient errors."""
+    body = json.dumps(payload).encode("utf-8")
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(url=url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            if exc.code in (429, 503) and attempt < max_retries:
+                time.sleep(_extract_retry_delay_s(detail, attempt))
+                continue
+            raise RuntimeError(f"HTTP {exc.code} from {url}: {detail}") from exc
+    raise RuntimeError(f"Exhausted retries calling {url}")
 
 
 class OfflinePlannerLLM(BaseLLM):

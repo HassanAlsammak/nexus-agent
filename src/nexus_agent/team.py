@@ -85,7 +85,7 @@ class TeamCoordinator:
             workspace_root=self.workspace_root,
             memory_db=self.memory_db,
             provider=self.coder_llm,
-            max_steps=10,
+            max_steps=15,
         )
         reviewer = NexusAgent(
             workspace_root=self.workspace_root,

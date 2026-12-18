@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from nexus_agent.llm import AgentAction, BaseLLM
+from nexus_agent.llm import AgentAction, BaseLLM, _extract_retry_delay_s
 from nexus_agent.memory import MemoryStore
 from nexus_agent.team import TeamCoordinator
 from nexus_agent.tools import (
@@ -146,6 +146,9 @@ class TestToolsAndTeam(unittest.TestCase):
             rev_res = rev_team.run_goal("Create hello.txt")
             self.assertEqual(rev_res.status, "completed")
             self.assertEqual(rev_res.revisions, 1)
+
+            self.assertEqual(_extract_retry_delay_s("Please retry in 4.5s.", 0), 5.0)
+            self.assertEqual(_extract_retry_delay_s("generic rate limit", 1), 6.0)
 
 
 if __name__ == "__main__":
