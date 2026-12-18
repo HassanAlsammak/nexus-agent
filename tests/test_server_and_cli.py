@@ -74,6 +74,21 @@ class TestServerAndCli(unittest.TestCase):
                     state = json.loads(resp.read().decode("utf-8"))
                     self.assertGreaterEqual(len(state["runs"]), 2)
                     self.assertGreaterEqual(len(state["memories"]), 1)
+
+                cfg_req = urllib.request.Request(
+                    f"{base}/api/config",
+                    data=json.dumps({"gemini_api_key": "demo-key-value-not-real"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(cfg_req) as resp:
+                    cfg_data = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(cfg_data["gemini_configured"])
+
+                self.assertIn("GEMINI_API_KEY=demo-key-value-not-real", (root / ".env").read_text(encoding="utf-8"))
+                with opener.open(f"{base}/api/state") as resp:
+                    raw_state = resp.read().decode("utf-8")
+                    self.assertNotIn("demo-key-value-not-real", raw_state)
             finally:
                 httpd.shutdown()
                 httpd.server_close()

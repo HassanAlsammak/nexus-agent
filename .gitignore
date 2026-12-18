@@ -7,4 +7,6 @@ dist/
 .pytest_cache/
 *.db
 *.sqlite*
+.env
+.env.*
 .DS_Store

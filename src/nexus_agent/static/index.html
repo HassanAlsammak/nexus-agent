@@ -33,7 +33,8 @@
       padding: 16px;
       margin-bottom: 18px;
     }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .row + .row { margin-top: 10px; }
     input, select, button {
       background: #020617;
       color: var(--text);
@@ -43,11 +44,16 @@
       font-size: 14px;
     }
     input.goal { flex: 1; min-width: 260px; }
+    input.key-input { flex: 1; min-width: 240px; }
     button {
       background: #0284c7;
       border-color: #0284c7;
       font-weight: 600;
       cursor: pointer;
+    }
+    button.secondary {
+      background: #1e293b;
+      border-color: #334155;
     }
     button:hover { opacity: 0.92; }
     .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
@@ -81,12 +87,13 @@
       font-size: 12px;
       color: #cbd5e1;
     }
+    .status-note { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <h1>nexus-agent Studio</h1>
-    <div class="sub">Goal-Driven Plan-Execute-Verify Agent with Persistent SQLite Memory</div>
+    <div class="sub">Goal-Driven Plan-Execute-Verify Agent with Persistent SQLite Memory &amp; Multi-Agent Team Mode</div>
 
     <div class="card">
       <div class="row">
@@ -103,6 +110,11 @@
           <option value="ollama">Ollama Local</option>
         </select>
         <button id="runBtn" type="button">Run Goal</button>
+      </div>
+      <div class="row">
+        <input id="apiKeyInput" class="key-input" type="password" placeholder="Optional Gemini / OpenAI API Key (stored locally in gitignored .env)" />
+        <button id="saveKeyBtn" class="secondary" type="button">Save Key Locally (.env)</button>
+        <span id="configStatus" class="status-note">Checking API key status...</span>
       </div>
     </div>
 
@@ -130,6 +142,12 @@
     async function refreshState() {
       const res = await fetch("/api/state");
       const data = await res.json();
+
+      const cfg = data.config || {};
+      const statusEl = document.getElementById("configStatus");
+      statusEl.textContent =
+        `Gemini: ${cfg.gemini_configured ? "Configured" : "Not set"} | ` +
+        `OpenAI: ${cfg.openai_configured ? "Configured" : "Not set"}`;
 
       const runsEl = document.getElementById("runsContainer");
       clearEl(runsEl);
@@ -175,16 +193,33 @@
       }
     }
 
+    document.getElementById("saveKeyBtn").addEventListener("click", async () => {
+      const key = document.getElementById("apiKeyInput").value.trim();
+      if (!key) return;
+      const provider = document.getElementById("providerSelect").value;
+      const payload = provider === "openai" ? { openai_api_key: key } : { gemini_api_key: key };
+      const res = await fetch("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("apiKeyInput").value = "";
+      }
+      await refreshState();
+    });
+
     document.getElementById("runBtn").addEventListener("click", async () => {
       const goal = document.getElementById("goalInput").value.trim();
       if (!goal) return;
       const provider = document.getElementById("providerSelect").value;
       const mode = document.getElementById("modeSelect").value;
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
       const endpoint = mode === "team" ? "/api/team-run" : "/api/run";
       await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal, provider })
+        body: JSON.stringify({ goal, provider, api_key: apiKey || undefined })
       });
       document.getElementById("goalInput").value = "";
       await refreshState();

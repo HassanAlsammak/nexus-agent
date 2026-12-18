@@ -352,19 +352,22 @@ class OllamaLLM(BaseLLM):
         return AgentAction(content=str(msg.get("content") or ""))
 
 
-def select_provider(name: str = "auto") -> BaseLLM:
-    """Resolve an LLM provider by explicit name or environment availability."""
+def select_provider(name: str = "auto", *, api_key: str | None = None) -> BaseLLM:
+    """Resolve an LLM provider by explicit name, optional key override, or environment."""
     choice = name.lower().strip()
+    clean_key = api_key.strip() if api_key else None
     if choice == "auto":
+        if clean_key:
+            return GeminiLLM(api_key=clean_key)
         if os.environ.get("GEMINI_API_KEY"):
             return GeminiLLM()
         if os.environ.get("OPENAI_API_KEY"):
             return OpenAICompatibleLLM()
         return OfflinePlannerLLM()
     if choice == "gemini":
-        return GeminiLLM()
+        return GeminiLLM(api_key=clean_key)
     if choice == "openai":
-        return OpenAICompatibleLLM()
+        return OpenAICompatibleLLM(api_key=clean_key)
     if choice == "ollama":
         return OllamaLLM()
     if choice == "offline":

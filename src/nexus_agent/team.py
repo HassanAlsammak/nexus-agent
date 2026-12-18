@@ -34,6 +34,7 @@ class TeamCoordinator:
         memory_db: str | Path = "nexus_memory.db",
         *,
         provider_name: str = "auto",
+        api_key: str | None = None,
         planner_llm: BaseLLM | None = None,
         coder_llm: BaseLLM | None = None,
         reviewer_llm: BaseLLM | None = None,
@@ -45,17 +46,17 @@ class TeamCoordinator:
         self.provider_name = provider_name
         self.max_revisions = max(0, max_revisions)
 
-        base_provider = select_provider(provider_name)
+        base_provider = select_provider(provider_name, api_key=api_key)
         is_offline = isinstance(base_provider, OfflinePlannerLLM)
 
         self.planner_llm = planner_llm or (
             OfflinePlannerLLM(role="planner") if is_offline else base_provider
         )
         self.coder_llm = coder_llm or (
-            OfflinePlannerLLM(role="coder") if is_offline else select_provider(provider_name)
+            OfflinePlannerLLM(role="coder") if is_offline else select_provider(provider_name, api_key=api_key)
         )
         self.reviewer_llm = reviewer_llm or (
-            OfflinePlannerLLM(role="reviewer") if is_offline else select_provider(provider_name)
+            OfflinePlannerLLM(role="reviewer") if is_offline else select_provider(provider_name, api_key=api_key)
         )
 
     def run_goal(self, goal: str) -> TeamRunResult:
