@@ -84,6 +84,7 @@ class NexusAgent:
                             "content": action.content,
                             "tool_name": action.tool_name,
                             "tool_args": action.tool_args or {},
+                            "thought_signature": action.thought_signature,
                         }
                     )
                     ok, output = self.toolbox.execute(action.tool_name, action.tool_args or {})

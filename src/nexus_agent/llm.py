@@ -20,6 +20,7 @@ class AgentAction:
     content: str = ""
     tool_name: str | None = None
     tool_args: dict[str, Any] | None = None
+    thought_signature: str | None = None
 
 
 class BaseLLM(ABC):
@@ -178,9 +179,12 @@ class GeminiLLM(BaseLLM):
                 if msg.get("content"):
                     parts.append({"text": msg["content"]})
                 if msg.get("tool_name"):
-                    parts.append(
-                        {"functionCall": {"name": msg["tool_name"], "args": msg.get("tool_args") or {}}}
-                    )
+                    fc_part: dict[str, Any] = {
+                        "functionCall": {"name": msg["tool_name"], "args": msg.get("tool_args") or {}}
+                    }
+                    if msg.get("thought_signature"):
+                        fc_part["thoughtSignature"] = msg["thought_signature"]
+                    parts.append(fc_part)
                 contents.append({"role": "model", "parts": parts})
             elif role == "tool":
                 contents.append(
@@ -224,6 +228,7 @@ class GeminiLLM(BaseLLM):
                 return AgentAction(
                     tool_name=str(fc.get("name", "")),
                     tool_args=dict(fc.get("args") or {}),
+                    thought_signature=part.get("thoughtSignature"),
                 )
             if "text" in part:
                 texts.append(str(part["text"]))
